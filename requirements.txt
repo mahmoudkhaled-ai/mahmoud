@@ -1,6 +1,5 @@
-fastapi
-uvicorn
-loguru
-google-genai
-Pillow
-python-multipart
+fastapi>=0.111.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+google-genai>=1.0.0
+Pillow>=10.2.0

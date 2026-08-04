@@ -1,36 +1,10 @@
 import os
-from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+import base64
+from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from loguru import logger
-from dotenv import load_dotenv
+from typing import Optional
 
-from app.utils.logging_utils import setup_logging
-from app.routers import health, scene, detection, ocr, voice, navigation, face, translation, currency, priority, navigation_decision, assistant
-from app.ai.model_registry import ModelRegistry
-from app.models.common_models import APIError
-
-load_dotenv()
-
-setup_logging(os.getenv("LOG_LEVEL", "INFO"))
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    logger.info("Application startup: Loading AI models")
-    registry = ModelRegistry()
-    registry.load_all_models()
-    yield
-    logger.info("Application shutdown: Unloading AI models")
-    # Add unload logic if necessary
-
-app = FastAPI(
-    title=os.getenv("APP_NAME", "WSAL AI Assistant"),
-    description="AI Backend for visually impaired assistant",
-    version="1.0.0",
-    lifespan=lifespan,
-    docs_url="/docs"
-)
+app = FastAPI(title="Smart Companion API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,27 +14,87 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled exception: {str(exc)}", exc_info=True)
-    return JSONResponse(
-        status_code=500,
-        content=APIError(detail="Internal server error").model_dump()
-    )
 
-app.include_router(health.router, prefix="/api/v1")
-app.include_router(scene.router, prefix="/api/v1/ai")
-app.include_router(detection.router, prefix="/api/v1/ai")
-app.include_router(ocr.router, prefix="/api/v1/ai")
-app.include_router(voice.router, prefix="/api/v1/ai")
-app.include_router(navigation.router, prefix="/api/v1/ai")
-app.include_router(face.router, prefix="/api/v1/ai")
-app.include_router(translation.router, prefix="/api/v1/ai")
-app.include_router(currency.router, prefix="/api/v1/ai")
-app.include_router(priority.router, prefix="/api/v1/ai")
-app.include_router(navigation_decision.router, prefix="/api/v1/ai")
-app.include_router(assistant.router, prefix="/api/v1/ai")
+@app.get("/")
+def read_root():
+    return {
+        "status": "online",
+        "message": "Smart Companion API is running successfully!"
+    }
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+
+@app.get("/health")
+def health_check():
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return {
+            "status": "warning",
+            "message": "GEMINI_API_KEY is missing in environment variables."
+        }
+    return {
+        "status": "ok",
+        "message": "Server and API key are ready."
+    }
+
+
+@app.post("/analyze")
+async def analyze_scene(
+    file: UploadFile = File(...),
+    prompt: Optional[str] = Form(
+        "صف ما في هذه الصورة باختصار شديد للمساعدة في السير والملاحة."
+    ),
+):
+    try:
+        contents = await file.read()
+        content_type = file.content_type or "image/jpeg"
+
+        from google import genai
+        from google.genai import types
+
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            return {
+                "success": False,
+                "description": None,
+                "error": "GEMINI_API_KEY غير مُعيَّن في متغيرات البيئة."
+            }
+
+        client = genai.Client(api_key=api_key)
+
+        system_instruction = (
+            "أنت المساعد الذكي لتطبيق 'الرفيق الذكي' (The Smart Companion) المخصص لمساعدة المكفوفين وضعاف البصر أثناء المشي والتحرك.\n"
+            "وظيفتك: تحليل الصور الواردة من الكاميرا فوراً، واكتشاف العوائق والأخطار، وإعطاء توجيهات سريعة وموجزة جداً.\n\n"
+            "قواعد الرد:\n"
+            "1. الإيجاز والسرعة: لا تتجاوز إجابتك 15 كلمة فقط (لأن الرد سيتحول إلى صوت).\n"
+            "2. التنبيه العاجل: إذا كان هناك خطر مباشر، ابدأ إجابتك بكلمة 'توقف!' أو 'احذر!'.\n"
+            "3. تحديد المكان: اذكر العائق، والاتجاه (أمامك، يمينك، يسارك)، والمسافة التقديرية بالخطوات.\n"
+            "4. الأمان: إذا كان الطريق خالياً تماماً، أجب بـ: 'الطريق آمن، واصل المشي.'"
+        )
+
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=[
+                types.Part.from_bytes(
+                    data=contents,
+                    mime_type=content_type,
+                ),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.3,
+            )
+        )
+
+        return {
+            "success": True,
+            "description": response.text.strip(),
+            "error": None
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "description": None,
+            "error": str(e)
+        }

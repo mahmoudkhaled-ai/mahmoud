@@ -1,14 +1,14 @@
 {
   "builds": [
     {
-      "src": "vercel_app/main.py",
+      "src": "main.py",
       "use": "@vercel/python"
     }
   ],
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "vercel_app/main.py"
+      "dest": "main.py"
     }
   ]
 }
