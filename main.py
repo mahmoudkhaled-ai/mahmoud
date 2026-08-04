@@ -31,7 +31,9 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs"
 )
-
+@app.get("/")
+def home():
+    return {"status": "success", "message": "Smart Companion API is running"}
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
