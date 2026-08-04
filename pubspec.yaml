@@ -40,6 +40,14 @@ dependencies:
   shimmer: ^3.0.0
   # Bluetooth
   flutter_blue_plus: ^1.32.12
+  # Hardware & Device Sensors (Emergency & Status Monitor)
+  geolocator: ^11.0.0
+  sensors_plus: ^5.0.1
+  url_launcher: ^6.2.5
+  battery_plus: ^5.0.3
+  # Firebase (Subscription Storage)
+  firebase_core: ^3.3.0
+  cloud_firestore: ^5.3.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
